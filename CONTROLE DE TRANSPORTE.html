@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Controle de Cargas - v11.4</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background-color: #3e4f5f; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        .sidebar-historico { width: 320px; background: #2c3e50; color: white; padding: 15px; overflow-y: auto; flex-shrink: 0; border-right: 2px solid #1a252f; }
+        
+        /* Botão de Voltar para Rotas */
+        .btn-voltar-rotas { background: #95a5a6; color: white; border: none; width: 100%; padding: 10px; cursor: pointer; font-weight: bold; margin-bottom: 15px; border-radius: 4px; text-decoration: none; display: block; text-align: center; }
+        .btn-voltar-rotas:hover { background: #7f8c8d; }
+
+        .btn-limpar-geral { background: #d9534f; color: white; border: none; width: 100%; padding: 10px; cursor: pointer; font-weight: bold; margin-bottom: 15px; border-radius: 4px; }
+        .btn-exportar-excel { background: #27ae60; color: white; border: none; width: 100%; padding: 10px; cursor: pointer; font-weight: bold; margin-bottom: 15px; border-radius: 4px; }
+        .titulo-resumo { font-size: 14px; font-weight: bold; color: #2ecc71; margin-bottom: 10px; text-transform: uppercase; border-bottom: 1px solid #2ecc71; padding-bottom: 5px; }
+        
+        .card-salvo { background: #34495e; padding: 12px; margin-bottom: 15px; border-radius: 6px; border-left: 5px solid #2ecc71; font-size: 11px; cursor: pointer; }
+        .card-salvo.impresso { border-left: 5px solid #3498db; opacity: 0.8; }
+        .resumo-detalhado { display: none; background: #2c3e50; padding: 8px; margin-top: 8px; border-radius: 4px; color: #bdc3c7; font-size: 10px; }
+        .card-salvo.aberto .resumo-detalhado { display: block; }
+        
+        .acoes-card { display: flex; justify-content: space-between; margin-top: 10px; gap: 5px; }
+        .btn-card { border: none; padding: 5px 8px; border-radius: 3px; cursor: pointer; font-weight: bold; font-size: 10px; color: white; flex: 1; }
+
+        .container-principal { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10px; overflow-y: auto; }
+        .documento { width: 820px; background: white; padding: 15px; border: 2px solid #000; box-shadow: 0 0 20px rgba(0,0,0,0.5); position: relative; }
+        
+        .topo-cabecalho { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 10px; }
+        .num-doc { color: #d9534f; font-size: 20px; font-weight: bold; border: none; width: 180px; background: transparent; }
+        .linha-dados { display: flex; gap: 10px; font-weight: bold; font-size: 12px; }
+        .campo-header input, .campo-header select { border: none; border-bottom: 1px solid #000; font-weight: bold; background: transparent; }
+
+        .bloco-viagem { border: 2px solid #000 !important; margin-bottom: 10px; position: relative; background: white; min-height: 280px; display: flex; flex-direction: column; }
+        .linha-locais { display: flex; border-bottom: 2px solid #000; padding: 6px; font-weight: bold; font-size: 11px; gap: 15px; background: #f9f9f9; }
+        .linha-locais select { border: none; border-bottom: 1px solid #000; font-weight: bold; width: 160px; font-size: 11px; }
+
+        .secao-superior { display: flex; border-bottom: 2px solid #000; }
+        .coluna-lacres { width: 150px; background: #e0e0e0; border-right: 2px solid #000; padding: 8px; font-size: 10px; font-weight: bold; }
+        .coluna-lacres input { width: 100%; border: none; border-bottom: 1px solid black !important; background: transparent; font-weight: bold; margin-bottom: 8px; }
+        
+        .coluna-horarios-km { flex: 1; border-right: 2px solid #000; display: flex; flex-direction: column; }
+        .linha-h-km { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; font-size: 11px; font-weight: bold; border-bottom: 1px solid #000 !important; flex: 1; height: 32px; }
+        .hora-box input { width: 25px; text-align: center; border: none; border-bottom: 1px solid #000 !important; font-weight: bold; }
+        .km-input { width: 85px; border: none; border-bottom: 1px solid #000 !important; text-align: center; font-weight: bold; }
+        
+        .quadro-nfs { width: 240px; padding: 4px; text-align: center; font-weight: bold; font-size: 10px; }
+        .quadro-nfs textarea { width: 100%; border: 1px solid #000 !important; resize: none; margin-top: 3px; font-weight: bold; height: 65px; font-size: 10px; padding: 3px; }
+
+        .secao-carga { background: #d9d9d9; border-bottom: 2px solid #000; padding: 6px; text-align: center; font-size: 10px; font-weight: bold; }
+        .linha-carga-inputs { padding: 10px; text-align: center; font-size: 10px; font-weight: bold; border-bottom: 2px solid #000; background-color: #f2f2f2; } 
+        
+        .campo-carga-hora input { width: 25px; border: none; border-bottom: 1px solid #000 !important; background: transparent; text-align: center; font-weight: bold; }
+        .vol-receb { width: 60px; border: none; border-bottom: 1px solid #000 !important; background: transparent; font-weight: bold; text-align: center; }
+
+        .secao-retorno { display: flex; padding: 8px; font-size: 10px; font-weight: bold; border-bottom: 2px solid #000; gap: 10px; background: #fff; }
+        .vls-campos { display: flex; flex-direction: column; gap: 5px; width: 140px; }
+        .vls-linha { display: flex; justify-content: space-between; align-items: center; }
+        .vls-linha input { width: 60px; border: none; border-bottom: 1px solid #000 !important; text-align: center; font-weight: bold; }
+        
+        .retorno-nfs-box { width: 480px; display: flex; flex-direction: column; }
+        .retorno-nfs-box label { font-size: 9px; color: #555; margin-bottom: 2px; text-align: left; }
+        .retorno-nfs-box textarea { width: 100%; border: 1.5px solid #000 !important; border-radius: 4px; background-color: #fafafa; resize: none; height: 40px; font-size: 10px; font-weight: bold; padding: 5px; }
+
+        .assinaturas { display: flex; justify-content: space-around; margin-top: 25px; padding: 10px 5px; }
+        .ass-box { border-top: 1px solid #000 !important; width: 40%; text-align: center; font-size: 10px; font-weight: bold; padding-top: 5px; }
+
+        .paine-acoes { position: fixed; right: 20px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
+        .btn-acao { padding: 12px 20px; border: none; border-radius: 8px; color: white; font-weight: bold; cursor: pointer; text-transform: uppercase; }
+
+        @media print {
+            @page { size: A4 portrait; margin: 5mm; }
+            body { background: white !important; display: block !important; overflow: visible !important; }
+            .sidebar-historico, .paine-acoes, .btn-remover { display: none !important; }
+            .container-principal { padding: 0 !important; margin: 0 !important; display: block !important; width: 100% !important; }
+            .documento { width: 100% !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+            .bloco-viagem { border: 2px solid #000 !important; page-break-inside: avoid !important; margin-bottom: 10px !important; }
+            input, select, textarea { -webkit-appearance: none; appearance: none; border: none; border-bottom: 1px solid black !important; }
+            .retorno-nfs-box textarea { border: 1.5px solid #000 !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar-historico">
+    <a href="ROTAS.html" class="btn-voltar-rotas">⬅ VOLTAR PARA ROTAS</a>
+    
+    <button class="btn-exportar-excel" onclick="exportarExcel()">📊 EXPORTAR EXCEL</button>
+    <button class="btn-limpar-geral" onclick="resetarTudo()">LIMPAR HISTÓRICO</button>
+    <div class="titulo-resumo">DADOS SALVOS</div>
+    <div id="lista-historico"></div>
+</div>
+
+<div class="container-principal">
+    <div class="documento" id="doc-final">
+        <div class="topo-cabecalho">
+            <input type="text" class="num-doc" id="txt-num-doc" placeholder="Nº DOC">
+            <div class="linha-dados">
+                <div class="campo-header">DATA: <input type="text" id="f-data" style="width:85px; text-align:center;"></div>
+                <div class="campo-header">MOTORISTA: <select id="f-moto" style="width:110px;"></select></div>
+                <div class="campo-header">PLACA: <select id="f-placa" style="width:90px;"></select></div>
+            </div>
+        </div>
+        <div id="conteudo-dinamico"></div>
+    </div>
+</div>
+
+<div class="paine-acoes">
+    <button class="btn-acao" style="background:#007bff" onclick="duplicarBloco()">+ INSERIR BLOCO</button>
+    <button class="btn-acao" id="btn-salvar-main" style="background:#28a745" onclick="salvarDados()">💾 SALVAR DADOS</button>
+    <button class="btn-acao" style="background:#17a2b8" onclick="location.reload()">➕ NOVO DOCUMENTO</button>
+    <button class="btn-acao" style="background:#343a40" onclick="window.print()">🖨️ IMPRIMIR A4</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script>
+    const lojas = ["CD", "02 Piabetá", "03 Santa Cruz da Serra", "04 Jardim Primavera", "05 Lote XV", "06 Queimados", "07 Nova Iguaçu", "08 Barra do Piraí", "09 Comendador", "10 Volta Redonda", "11 Resende", "12 São Gonçalo Rua", "13 Barra Mansa", "14 Campos", "15 Miguel Couto", "16 Vilar dos Teles", "17 Araruama", "18 Marica", "19 Macaé", "20 Angra", "21 Santa Cruz RJ", "22 Itaguaí", "23 Três Rios", "24 Rocha Miranda", "25 Taquara", "26 São Cristovão", "27 Mesquita", "28 Itaperuna", "29 Nilópolis", "30 Freguesia", "31 Via Brasil", "32 Shop. São Gonçalo", "61 Magé", "62 Guapirim", "63 Rio Bonito", "64 Manilha", "65 Bacaxá", "66 São Pedro da Aldeia", "67 Itaboraí", "68 Rio das Ostras", "69 São Cristovão (Cabo Frio)", "70 Iguaba Grande", "71 Cachoeira de Macacu", "72 Jardim Esperança", "72 Arraial do Cabo", "73 Alcantâra", "40 Campo Grande"];
+    const motoristas = ["CLEITON", "ANTONIO", "ALEXANIER", "AGUILHERME", "JOSE CARLOS", "JEFERSON", "DIEGO", "MARCIO" ,"ALEXANDRE"];
+    const placas = ["SQZ-0E71", "KVN-9F36", "DTB-9A39", "LMD-6G78", "LRW-1E19", "SUP-4J11", "LRV-9B91", "LOK-3A49", "GQR-0B70"];
+
+    let idAtualGlobal = null;
+
+    function duplicarBloco() {
+        const container = document.getElementById('conteudo-dinamico');
+        const numBlocos = container.querySelectorAll('.bloco-viagem').length + 1;
+        const div = document.createElement('div');
+        
+        const textoLinha1 = (numBlocos === 1) ? "Saída CD:" : "Chegada:";
+        const textoLinha2 = (numBlocos === 1) ? "Chegada Loja:" : "Saída:";
+        const terceiraLinha = (numBlocos === 1) ? `<div class="linha-h-km">Saída Loja: <div class="hora-box"><input type="text">:<input type="text"></div> <span>KM: <input type="text" class="km-input"></span></div>` : "";
+
+        div.innerHTML = `
+        <div class="bloco-viagem">
+            <button class="btn-remover" style="position:absolute; top:-5px; right:-5px; background:red; color:white; border-radius:50%; border:none; cursor:pointer; width:22px; height:22px; z-index:10;" onclick="this.parentElement.remove()">X</button>
+            <div class="linha-locais">
+                Origem (nº): <select class="sel-loja sel-origem"></select>
+                Destinatário (nº): <select class="sel-loja sel-destino"></select>
+                Volumes: <input type="text" class="inp-volumes" style="width:40px; border:none; border-bottom:1px solid #000; text-align:center;">
+            </div>
+            <div class="secao-superior">
+                <div class="coluna-lacres">
+                    LATERAL: <input type="text" class="inp-lat"><br>
+                    TRASEIRO: <input type="text" class="inp-tras">
+                </div>
+                <div class="coluna-horarios-km">
+                    <div class="linha-h-km">${textoLinha1} <div class="hora-box"><input type="text">:<input type="text"></div> <span>KM: <input type="text" class="km-input"></span></div>
+                    <div class="linha-h-km">${textoLinha2} <div class="hora-box"><input type="text">:<input type="text"></div> <span>KM: <input type="text" class="km-input"></span></div>
+                    ${terceiraLinha}
+                </div>
+                <div class="quadro-nfs">NOTAS FISCAIS DE ENVIO<textarea></textarea></div>
+            </div>
+            <div class="secao-carga">CARGA/DESCARGA - PREENCHIMENTO DE LOJA</div>
+            <div class="linha-carga-inputs">
+                HORA INÍCIO: <span class="campo-carga-hora"><input type="text">:<input type="text"></span> | 
+                HORA TÉRMINO: <span class="campo-carga-hora"><input type="text">:<input type="text"></span> | 
+                VOLUMES RECEBIDOS: <input type="text" class="vol-receb">
+            </div>
+            <div class="secao-retorno">
+                <div class="vls-campos">
+                    <div class="vls-linha">REVERSA VLS: <input type="text" class="inp-rev"></div>
+                    <div class="vls-linha">TRANSF. VLS: <input type="text" class="inp-transf"></div>
+                    <div class="vls-linha">DEFEITO VLS: <input type="text" class="inp-def"></div>
+                </div>
+                <div class="retorno-nfs-box">
+                    <label>NOTAS FISCAIS DE RETORNO</label>
+                    <textarea class="area-nfs-ret"></textarea>
+                </div>
+            </div>
+            <div class="assinaturas">
+                <div class="ass-box">Gerente/Coord. - Nome</div>
+                <div class="ass-box">Fiscal - Nome</div>
+            </div>
+        </div>`;
+
+        const novo = div.firstElementChild;
+        container.appendChild(novo);
+        preencherLojas(novo);
+    }
+
+    function preencherLojas(parent) {
+        parent.querySelectorAll('.sel-loja').forEach(sel => {
+            lojas.forEach(l => sel.add(new Option(l, l)));
+        });
+    }
+
+    function salvarDados() {
+        const container = document.getElementById('conteudo-dinamico');
+        container.querySelectorAll('select').forEach(sel => {
+            const val = sel.value;
+            Array.from(sel.options).forEach(opt => opt.value === val ? opt.setAttribute('selected', 'selected') : opt.removeAttribute('selected'));
+        });
+        container.querySelectorAll('input, textarea').forEach(el => {
+            el.setAttribute('value', el.value); 
+            if(el.tagName==='TEXTAREA') el.innerHTML = el.value; 
+        });
+
+        const blocosInfo = Array.from(container.querySelectorAll('.bloco-viagem')).map(b => ({
+            destino: b.querySelector('.sel-destino').value,
+            vols: b.querySelector('.inp-volumes').value,
+            lat: b.querySelector('.inp-lat').value,
+            tras: b.querySelector('.inp-tras').value
+        }));
+
+        let h = JSON.parse(localStorage.getItem('logistica_v8')) || [];
+        const item = {
+            id: idAtualGlobal !== null ? idAtualGlobal : Date.now(),
+            num: document.getElementById('txt-num-doc').value,
+            moto: document.getElementById('f-moto').value,
+            placa: document.getElementById('f-placa').value,
+            data: document.getElementById('f-data').value,
+            blocos: blocosInfo,
+            html: container.innerHTML,
+            impresso: idAtualGlobal !== null ? (h.find(x => x.id === idAtualGlobal)?.impresso || false) : false
+        };
+
+        if(idAtualGlobal !== null) {
+            const index = h.findIndex(x => Number(x.id) === Number(idAtualGlobal));
+            if(index !== -1) h[index] = item; else h.push(item);
+        } else { h.push(item); }
+
+        localStorage.setItem('logistica_v8', JSON.stringify(h));
+        location.reload();
+    }
+
+    function renderHistorico() {
+        const lista = document.getElementById('lista-historico');
+        let h = JSON.parse(localStorage.getItem('logistica_v8')) || [];
+        h.sort((a, b) => (a.impresso === b.impresso) ? 0 : a.impresso ? 1 : -1);
+        lista.innerHTML = "";
+        h.forEach(d => {
+            const div = document.createElement('div');
+            div.className = `card-salvo ${d.impresso ? 'impresso' : ''}`;
+            div.onclick = (e) => { if(!e.target.classList.contains('btn-card')) div.classList.toggle('aberto'); };
+            let resumoBlocos = `<div class="resumo-detalhado">`;
+            d.blocos.forEach((b, i) => { resumoBlocos += `<b>B${i+1}:</b> Dest: ${b.destino}<br>L: ${b.lat || '-'} | T: ${b.tras || '-'}<br>`; });
+            resumoBlocos += `</div>`;
+            div.innerHTML = `<div><b>Doc: ${d.num}</b><br>${d.moto} - ${d.data}</div>${resumoBlocos}
+                <div class="acoes-card">
+                    <button class="btn-card" style="background:#e67e22" onclick="editarRegistro(${d.id})">EDITAR</button>
+                    <button class="btn-card" style="background:#3498db" onclick="marcarImpressoEImprimir(${d.id})">IMPRIMIR</button>
+                    <button class="btn-card" style="background:#e74c3c" onclick="excluirRegistro(${d.id})">X</button>
+                </div>`;
+            lista.appendChild(div);
+        });
+    }
+
+    function editarRegistro(id) {
+        let h = JSON.parse(localStorage.getItem('logistica_v8')) || [];
+        const d = h.find(x => Number(x.id) === Number(id));
+        idAtualGlobal = id;
+        document.getElementById('txt-num-doc').value = d.num;
+        document.getElementById('f-moto').value = d.moto;
+        document.getElementById('f-placa').value = d.placa;
+        document.getElementById('f-data').value = d.data;
+        document.getElementById('conteudo-dinamico').innerHTML = d.html;
+        document.getElementById('conteudo-dinamico').querySelectorAll('input, select, textarea').forEach(el => {
+            if(el.tagName === 'SELECT') {
+                const sel = el.querySelector('option[selected]')?.value;
+                if(sel) el.value = sel;
+            } else { el.value = el.getAttribute('value') || ""; }
+        });
+        document.getElementById('btn-salvar-main').innerHTML = "🔄 ATUALIZAR DADOS";
+        document.getElementById('btn-salvar-main').style.background = "#e67e22";
+    }
+
+    function exportarExcel() {
+        let h = JSON.parse(localStorage.getItem('logistica_v8')) || [];
+        let dados = [];
+        h.forEach(doc => { doc.blocos.forEach(b => {
+            dados.push({ "DATA": doc.data, "MOTORISTA": doc.moto, "PLACA": doc.placa, "L": b.lat, "T": b.tras, "DESTINATARIO": b.destino, "VOLS": b.vols });
+        }); });
+        const ws = XLSX.utils.json_to_sheet(dados);
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Logistica");
+        XLSX.writeFile(wb, "Cargas.xlsx");
+    }
+
+    function marcarImpressoEImprimir(id) {
+        let h = JSON.parse(localStorage.getItem('logistica_v8')) || [];
+        const index = h.findIndex(x => Number(x.id) === Number(id));
+        if(index !== -1) {
+            h[index].impresso = true; localStorage.setItem('logistica_v8', JSON.stringify(h));
+            editarRegistro(id); setTimeout(() => { window.print(); renderHistorico(); }, 800);
+        }
+    }
+
+    function excluirRegistro(id) { if(confirm("Excluir?")) { let h = JSON.parse(localStorage.getItem('logistica_v8')) || []; localStorage.setItem('logistica_v8', JSON.stringify(h.filter(x => x.id !== id))); renderHistorico(); } }
+    function resetarTudo() { if(confirm("Limpar Histórico?")) { localStorage.clear(); location.reload(); } }
+
+    window.onload = () => {
+        motoristas.forEach(x => document.getElementById('f-moto').add(new Option(x, x)));
+        placas.forEach(x => document.getElementById('f-placa').add(new Option(x, x)));
+        renderHistorico();
+    };
+</script>
+</body>
+</html>

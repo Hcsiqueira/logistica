@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nalin - Rota Flow v45</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+:root { --dark:#1e1e26; --nalin:#e74c3c; --bg:#f5f6fa; --inv:#ff3333; --green:#2ecc71; --blue:#3498db; --gold: #f1c40f; --purple: #9b59b6; }
+body { font-family:'Segoe UI',sans-serif;margin:0;display:flex;height:100vh;background:var(--bg);overflow:hidden; }
+
+/* Sidebar Clássica com Ajuste Mobile */
+.sidebar { width:320px;background:var(--dark);color:white;display:flex;flex-direction:column;border-right:2px solid #000; z-index: 100; transition: 0.3s; }
+.sidebar-header { padding:20px;background:#111;border-bottom:2px solid var(--nalin);text-align:center;font-weight:bold; }
+.import-section { padding:15px;background:#252530; display: flex; flex-direction: column; gap: 10px; }
+.file-label { display:block;padding:12px;background:var(--green);color:white;text-align:center;border-radius:5px;cursor:pointer;font-weight:bold; }
+#fileInput { display:none; }
+.btn-nav { padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; text-align: center; text-decoration: none; font-size: 0.85rem; display: block; }
+.btn-dash { background: var(--blue); }
+.btn-refresh { background: #555; }
+
+.date-list { flex:1;overflow-y:auto;padding:10px; }
+.week-group { margin-bottom:5px; }
+.week-title { background:#333; padding:10px 12px; font-size:.8rem; color:#fff; text-transform:uppercase; border-radius:4px; border-left:4px solid var(--nalin); margin-bottom:2px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.week-content { display: none; padding-left: 5px; }
+.week-group.open .week-content { display: block; }
+.date-item { padding:10px;cursor:pointer;border-bottom:1px solid #222;display:flex;justify-content:space-between;font-size:.85rem;transition:.2s; }
+.date-item:hover { background:#3d3d4d; }
+.date-item.active { background:#3498db !important;color:white;font-weight:bold; }
+.date-item.past { color: #777; background: #25252b; }
+.date-item.locked-day::after { content: ' 🔒'; font-size: 0.7rem; }
+
+/* Main Area */
+.main { flex:1; display:flex; flex-direction:column; overflow: hidden; position: relative; }
+.header-congelado { padding: 20px 25px 10px 25px; background: var(--bg); border-bottom: 2px solid #ddd; z-index: 10; display: flex; flex-direction: column; }
+.header-top-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.actions-right { display: flex; gap: 10px; }
+
+.btn-fechar-rota { background: var(--dark); color: var(--gold); border: 2px solid var(--gold); padding: 10px 15px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+.btn-mobile { background: var(--purple); color: white; border: none; padding: 10px 15px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+.pool { display:flex;flex-wrap:wrap;gap:10px;min-height:80px;padding:15px;border:2px dashed #ccc;border-radius:12px;background:white; margin-top: 10px; }
+.store-card { padding:10px 18px;background:#fff;border-radius:30px;font-weight:bold;cursor:grab;border:2px solid #ddd; font-size: 0.9rem; user-select: none; }
+.store-card.is-inv { background:var(--inv)!important;color:white!important;border-color:#900!important; }
+.store-card.selected { border: 3px solid var(--blue); background: #ebf5ff; }
+
+.scroll-content { flex: 1; padding: 25px; overflow-y: auto; }
+.fleet { display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:15px; padding-bottom: 50px; margin-top: 20px; }
+.car-card { background:white;border-radius:12px;padding:15px;border-top:6px solid var(--nalin);box-shadow:0 4px 10px rgba(0,0,0,0.05); }
+.drop-zone { min-height:80px;background:#fafafa;border:1px dashed #eee;border-radius:8px;margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;padding:10px; }
+
+/* Responsividade */
+@media (max-width: 768px) {
+    .sidebar { width: 60px; overflow: hidden; }
+    .sidebar:hover { width: 280px; }
+    .sidebar-header, .btn-nav, .week-title span:last-child { display: none; }
+    .sidebar:hover .sidebar-header, .sidebar:hover .btn-nav, .sidebar:hover .week-title span:last-child { display: block; }
+    .header-top-row h2 { font-size: 1rem; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar" id="sidebar">
+    <div class="sidebar-header">NALIN LOGÍSTICA - v45</div>
+    <div class="import-section">
+        <label for="fileInput" class="file-label">📥 CARREGAR</label>
+        <input type="file" id="fileInput" accept=".xlsx, .xls, .csv">
+        <a href="CONTROLE DE TRANSPORTE.HTML" class="btn-nav btn-dash">📋 CONTROLE</a>
+        <button onclick="limparCache()" class="btn-nav btn-refresh">🔄 LIMPAR</button>
+    </div>
+    <div class="date-list" id="sidebarMenu"></div>
+</div>
+
+<div class="main">
+    <div class="header-congelado">
+        <div class="header-top-row">
+            <div>
+                <h2 id="viewTitle" style="margin:0;">Aguardando Arquivo...</h2>
+                <div id="statusInfo" style="margin:5px 0 0 0; color:#666; font-size:.9rem;"></div>
+            </div>
+            <div class="actions-right">
+                <button class="btn-mobile" onclick="gerarLinkMobile()">📱 ENVIAR</button>
+                <button id="btnFechar" class="btn-fechar-rota" onclick="toggleFecharRota()">🔒</button>
+            </div>
+        </div>
+        <div class="pool" id="storePool" ondrop="drop(event)" ondragover="allowDrop(event)" onclick="handleMove(this)"></div>
+    </div>
+    <div class="scroll-content">
+        <div class="fleet" id="fleetGrid"></div>
+    </div>
+</div>
+
+<script>
+let listaGlobal = JSON.parse(localStorage.getItem('nalin_data')) || [];
+let rotasBloqueadas = JSON.parse(localStorage.getItem('nalin_locks')) || {};
+let diaSelecionado = null;
+let cardSelecionado = null;
+const SENHA_MESTRA = "Nalin@12345";
+const frota=["SQZ0E71","KVN9F36","DTB9A39","LMD6G78","LRW1E19","SUP4J11","LRV9B91","LOK3A49","KQF5G74","GQR0B70"];
+
+window.onload = () => { if(listaGlobal.length > 0) { renderizarMenu(); exibirDia(listaGlobal[0]); } };
+
+// Lógica de Importação v43 (Restaurada)
+document.getElementById('fileInput').addEventListener('change', function(e){
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = function(evt){
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, {type:'array', cellDates: true});
+        const sheetName = workbook.SheetNames.find(n => n.includes("2")) || workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, {header:1, defval:""});
+        listaGlobal = [];
+        let inventarioPorSemana = {};
+        for(let i = 1; i < rows.length; i++){
+            const r = rows[i];
+            if(!r[1]) continue;
+            let diaSemanaStr = String(r[0]||"").toUpperCase().trim();
+            let semana = parseInt(r[2]);
+            if(diaSemanaStr.includes("SEX")){
+                let invs = [];
+                if(r[18]) invs.push(String(r[18]).trim());
+                if(r[19]) invs.push(String(r[19]).trim());
+                inventarioPorSemana[semana] = invs;
+            }
+            let lojas = [];
+            for(let c = 3; c <= 16; c++){
+                let val = String(r[c] || "").trim();
+                if(val !== "" && !isNaN(val)) lojas.push(val);
+            }
+            if(lojas.length === 0) continue;
+            let dataObjeto = (r[1] instanceof Date) ? r[1] : new Date();
+            dataObjeto.setHours(12, 0, 0, 0);
+            listaGlobal.push({ index: i, diaSemana: String(r[0]), dataTexto: dataObjeto.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}), dataObjeto: dataObjeto.getTime(), semana: semana, lojas: lojas, inventarios: [] });
+        }
+        listaGlobal.forEach(dia => {
+            dia.inventarios = inventarioPorSemana[dia.semana] || [];
+            dia.inventarios.forEach(inv => { if(inv !== "" && !dia.lojas.includes(inv)) dia.lojas.push(inv); });
+        });
+        localStorage.setItem('nalin_data', JSON.stringify(listaGlobal));
+        renderizarMenu(); exibirDia(listaGlobal[0]);
+    };
+    reader.readAsArrayBuffer(file);
+});
+
+function renderizarMenu(){
+    const menu = document.getElementById('sidebarMenu');
+    menu.innerHTML = '';
+    const hoje = new Date(); hoje.setHours(0,0,0,0);
+    const semanas = [...new Set(listaGlobal.map(d => d.semana))];
+    semanas.forEach(sem => {
+        const group = document.createElement('div');
+        group.className = 'week-group open';
+        group.innerHTML = `<div class="week-title" onclick="this.parentElement.classList.toggle('open')"><span>Semana ${sem}</span> <span>▾</span></div>`;
+        const content = document.createElement('div');
+        content.className = 'week-content';
+        listaGlobal.filter(d => d.semana === sem).forEach(dia => {
+            const item = document.createElement('div');
+            item.className = `date-item ${new Date(dia.dataObjeto) < hoje ? 'past' : ''} ${rotasBloqueadas[dia.dataTexto] ? 'locked-day' : ''}`;
+            item.id = `item-${dia.index}`;
+            item.innerHTML = `<span>${dia.diaSemana.split('-')[0]}</span> <span>${dia.dataTexto}</span>`;
+            item.onclick = () => exibirDia(dia);
+            content.appendChild(item);
+        });
+        group.appendChild(content);
+        menu.appendChild(group);
+    });
+}
+
+function exibirDia(dia){
+    diaSelecionado = dia;
+    document.querySelectorAll('.date-item').forEach(el => el.classList.remove('active'));
+    document.getElementById(`item-${dia.index}`)?.classList.add('active');
+    const bloqueado = rotasBloqueadas[dia.dataTexto];
+    document.getElementById('viewTitle').innerHTML = `${dia.diaSemana} - ${dia.dataTexto} <span id="lockIcon">${bloqueado?'🔒':''}</span>`;
+    document.getElementById('statusInfo').innerText = `Lojas Inventário: ${dia.inventarios.join(", ") || "Nenhuma"}`;
+    document.getElementById('storePool').innerHTML = '';
+    document.getElementById('fleetGrid').innerHTML = '';
+    
+    frota.forEach(p => {
+        const car = document.createElement('div');
+        car.className = "car-card";
+        car.innerHTML = `<div class="car-header"><strong>🚐 ${p}</strong></div><div class="drop-zone" ondrop="drop(event)" ondragover="allowDrop(event)" onclick="handleMove(this)"></div>`;
+        document.getElementById('fleetGrid').appendChild(car);
+    });
+
+    dia.lojas.forEach(num => {
+        const ehInv = dia.inventarios.includes(num);
+        const card = document.createElement('div');
+        card.className = `store-card ${ehInv ? 'is-inv' : ''}`;
+        card.id = `lj-${num}-${Math.random()}`;
+        card.innerText = `LJ ${num}${ehInv ? ' (INV)' : ''}`;
+        card.draggable = !bloqueado;
+        card.ondragstart = (e) => e.dataTransfer.setData("text", e.target.id);
+        card.onclick = (e) => { e.stopPropagation(); selectCard(card); };
+        document.getElementById('storePool').appendChild(card);
+    });
+}
+
+// Lógica de Movimentação Híbrida (Click + Drag)
+function selectCard(card) {
+    if(rotasBloqueadas[diaSelecionado?.dataTexto]) return;
+    if(cardSelecionado) cardSelecionado.classList.remove('selected');
+    cardSelecionado = card;
+    card.classList.add('selected');
+}
+
+function handleMove(container) {
+    if(!cardSelecionado || rotasBloqueadas[diaSelecionado?.dataTexto]) return;
+    const target = container.classList.contains('drop-zone') ? container : container.querySelector('.drop-zone') || container;
+    target.appendChild(cardSelecionado);
+    cardSelecionado.classList.remove('selected');
+    cardSelecionado = null;
+}
+
+function allowDrop(ev){ ev.preventDefault(); }
+function drop(ev){
+    ev.preventDefault();
+    const cardId = ev.dataTransfer.getData("text");
+    const card = document.getElementById(cardId);
+    const target = ev.target.closest('.drop-zone, .pool');
+    if(card && target) target.appendChild(card);
+}
+
+function gerarLinkMobile() {
+    if(!diaSelecionado) return;
+    let textoZap = "*ROTA FINALIZADA - " + diaSelecionado.dataTexto + "*\n\n";
+    document.querySelectorAll('.car-card').forEach(car => {
+        const placa = car.querySelector('strong').innerText;
+        const lojas = Array.from(car.querySelectorAll('.store-card')).map(l => l.innerText);
+        if(lojas.length > 0) textoZap += placa + ": " + lojas.join(', ') + "\n";
+    });
+    window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(textoZap));
+}
+
+function toggleFecharRota() {
+    if(prompt("Senha:") === SENHA_MESTRA) {
+        const bloqueado = rotasBloqueadas[diaSelecionado.dataTexto];
+        bloqueado ? delete rotasBloqueadas[diaSelecionado.dataTexto] : rotasBloqueadas[diaSelecionado.dataTexto] = true;
+        localStorage.setItem('nalin_locks', JSON.stringify(rotasBloqueadas));
+        renderizarMenu(); exibirDia(diaSelecionado);
+    }
+}
+
+function limparCache(){ if(confirm("Limpar tudo?")) { localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
