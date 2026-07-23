@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NalinLog - Dashboard de Rotas Operacionais</title>
+    <!-- Biblioteca SheetJS para exportar Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --dark: #1e293b;
+            --light: #f8fafc;
+            --border: #cbd5e1;
+        }
+
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+        h1 { text-align: center; color: var(--dark); margin-bottom: 5px; font-size: 1.8rem; }
+        p.subtitle { text-align: center; color: #64748b; margin-top: 0; font-size: 1rem; }
+        
+        /* Top Bar */
+        .top-bar { max-width: 1900px; margin: 0 auto 15px auto; display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 12px 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); flex-wrap: wrap; gap: 10px; }
+        .date-picker-group { display: flex; align-items: center; gap: 10px; font-weight: bold; color: var(--dark); font-size: 0.9rem; }
+        .date-picker-group input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.9rem; outline-color: var(--primary); }
+        
+        .filter-group { display: flex; gap: 6px; align-items: center; }
+        .filter-btn { background: #f1f5f9; border: 1px solid var(--border); padding: 6px 12px; border-radius: 4px; font-size: 0.8rem; font-weight: bold; cursor: pointer; color: #475569; transition: all 0.2s; }
+        .filter-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .filter-btn:hover:not(.active) { background: #e2e8f0; }
+        
+        .btn-export { background: var(--success); color: white; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 0.9rem; transition: background 0.2s; }
+        .btn-export:hover { background: #059669; }
+
+        .main-layout { display: flex; max-width: 1900px; margin: 0 auto; gap: 15px; }
+        
+        /* Sidebar */
+        .sidebar { width: 280px; display: flex; flex-direction: column; gap: 12px; flex-shrink: 0; }
+        .sidebar-card { background: #fff; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); padding: 12px; border-top: 4px solid #64748b; display: flex; flex-direction: column; min-height: 180px; }
+        .sidebar-card.inventory { border-top-color: var(--warning); }
+        .sidebar-card.master-routes { border-top-color: var(--primary); max-height: 400px; overflow-y: auto; }
+        
+        /* Container principal */
+        .container { flex-grow: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+        
+        .card { background: #fff; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); padding: 12px; border-top: 4px solid var(--primary); min-height: 420px; display: flex; flex-direction: column; }
+        .card.segunda { border-top-color: #3b82f6; }
+        .card.terca { border-top-color: #10b981; }
+        .card.quarta { border-top-color: #f59e0b; }
+        .card.quinta { border-top-color: #8b5cf6; }
+        .card.sexta { border-top-color: #ec4899; }
+        .card.freq-card { border-top-color: #0ea5e9; font-size: 0.8rem; background: #fafafa; }
+        
+        .card-header { font-size: 1rem; margin-top: 0; margin-bottom: 10px; color: var(--dark); border-bottom: 2px solid #f1f5f9; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+        .badge-fleet { font-size: 0.65rem; background: #e2e8f0; padding: 2px 6px; border-radius: 12px; color: #475569; }
+        .badge-fleet.alert { background: #fee2e2; color: #991b1b; font-weight: bold; border: 1px solid #fca5a5; }
+        
+        .dropzone { flex-grow: 1; min-height: 150px; border: 2px dashed transparent; border-radius: 6px; transition: background 0.2s; }
+        .dropzone.drag-over { background: #f1f5f9; border-color: var(--border); }
+        
+        .route-item { background: #f8fafc; border-left: 4px solid var(--border); padding: 10px; margin-bottom: 8px; border-radius: 4px; font-size: 0.8rem; cursor: grab; user-select: none; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: all 0.2s; position: relative; }
+        .route-item:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .route-item:active { cursor: grabbing; }
+        .route-item.dragging { opacity: 0.4; }
+        .route-item.n { border-left-color: var(--primary); }
+        .route-item.a { border-left-color: #f97316; }
+        .route-title { font-weight: bold; color: #0f172a; display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+        .route-desc { color: #475569; font-size: 0.75rem; line-height: 1.3; }
+        
+        .btn-clear-day { display: block; width: 100%; margin-top: auto; padding: 8px; background: #fee2e2; border: 1px solid #fecaca; border-radius: 4px; color: #991b1b; font-weight: bold; cursor: pointer; font-size: 0.75rem; text-align: center; transition: background 0.2s; }
+        .btn-clear-day:hover { background: #fecaca; }
+
+        .btn-reset { display: block; width: 100%; margin-top: 8px; padding: 10px; background: #e2e8f0; border: none; border-radius: 4px; color: #475569; font-weight: bold; cursor: pointer; font-size: 0.85rem; transition: background 0.2s; }
+        .btn-reset:hover { background: #cbd5e1; }
+
+        .btn-lock { display: block; width: 100%; margin-top: 10px; padding: 10px; background: #0284c7; border: none; border-radius: 4px; color: white; font-weight: bold; cursor: pointer; font-size: 0.85rem; text-align: center; transition: background 0.2s; }
+        .btn-lock:hover { background: #0369a1; }
+        .btn-lock.locked { background: var(--danger); }
+
+        .zero-alert { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 8px; border-radius: 4px; font-size: 0.75rem; margin-top: 4px; text-align: center; font-weight: bold; display: none; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+
+        .freq-table { width: 100%; border-collapse: collapse; margin-top: 4px; max-height: 350px; overflow-y: auto; display: block; }
+        .freq-table th, .freq-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 0.75rem; }
+        .freq-table th { background: #f1f5f9; color: #334155; position: sticky; top: 0; }
+        
+        .audit-panel { max-width: 1900px; margin: 15px auto 0 auto; background: #fff; padding: 12px 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); font-size: 0.8rem; }
+        .audit-header { font-weight: bold; color: var(--dark); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px; }
+        .audit-log-list { max-height: 120px; overflow-y: auto; color: #64748b; display: flex; flex-direction: column; gap: 4px; }
+        .audit-item { display: flex; justify-content: space-between; border-left: 3px solid var(--primary); padding: 4px 8px; background: #f8fafc; border-radius: 0 4px 4px 0; }
+
+        /* Estilos para Impressão */
+        @media print {
+            body { background: white; padding: 0; }
+            .top-bar, .sidebar, .btn-clear-day, .btn-lock, .btn-reset, .audit-panel, .master-routes, .filter-group, .btn-export { display: none !important; }
+            .main-layout { display: block; }
+            .container { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+            .card { border: 1px solid #ccc; box-shadow: none; min-height: auto; page-break-inside: avoid; margin-bottom: 20px; }
+            .card-header { border-bottom: 1px solid #333; }
+            h1 { font-size: 1.5rem; margin-top: 0; }
+            .route-item { border: 1px solid #eee; box-shadow: none; break-inside: avoid; }
+            .freq-card { grid-column: span 2; }
+            .freq-table { display: table; width: 100%; max-height: none; }
+        }
+    </style>
+</head>
+<body>
+    <header role="banner">
+        <h1>NalinLog - Dashboard de Rotas Operacionais</h1>
+        <p class="subtitle">Controle de Frota e Gestão de Escala Semanal</p>
+    </header>
+    
+    <main>
+        <div class="top-bar" role="toolbar" aria-label="Ferramentas do Dashboard">
+            <div class="date-picker-group">
+                <label for="board-date">📅 Data de Referência:</label>
+                <input type="date" id="board-date" onchange="handleDateChange()" aria-required="true">
+            </div>
+            
+            <div class="filter-group">
+                <span id="filter-label" style="font-size: 0.85rem; font-weight: bold; color: #475569;">Filtro de Frota:</span>
+                <button class="filter-btn active" onclick="setFilter('all', this)" aria-labelledby="filter-label">Todas</button>
+                <button class="filter-btn" onclick="setFilter('n', this)" aria-labelledby="filter-label">Nalin [N]</button>
+                <button class="filter-btn" onclick="setFilter('a', this)" aria-labelledby="filter-label">Agregados [A]</button>
+            </div>
+
+            <button class="btn-export" onclick="exportToExcel()" aria-label="Exportar escala atual para arquivo Excel">📥 Exportar para Excel</button>
+        </div>
+
+        <div class="main-layout">
+            <aside class="sidebar" role="complementary">
+                <section class="sidebar-card" aria-labelledby="header-backup">
+                    <div class="card-header" id="header-backup">
+                        Banco / Ag. Dia <span class="badge-fleet" id="count-backup" aria-label="Quantidade de itens no banco">0</span>
+                    </div>
+                    <div class="dropzone" id="zone-backup" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'backup')" role="list" aria-label="Zona de descarte para banco de reserva"></div>
+                </section>
+
+                <section class="sidebar-card inventory" aria-labelledby="header-inventory">
+                    <div class="card-header" id="header-inventory" style="color: #b45309;">
+                        Lojas em Inventário <span class="badge-fleet" id="count-inventory" aria-label="Quantidade de lojas em inventário">0</span>
+                    </div>
+                    <div class="dropzone" id="zone-inventory" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'inventory')" role="list" aria-label="Zona de descarte para lojas em inventário"></div>
+                </section>
+
+                <button class="btn-reset" onclick="resetDefault()" aria-label="Restaurar dashboard para o estado padrão original">Restaurar Padrão</button>
+            </aside>
+
+            <div class="container" role="region" aria-label="Escala Semanal">
+                <!-- Segunda -->
+                <section class="card segunda" aria-labelledby="h-segunda">
+                    <div class="card-header" id="h-segunda">Segunda <span class="badge-fleet" id="badge-segunda">N: 0 | A: 0</span></div>
+                    <div class="dropzone" id="zone-segunda" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'segunda')" role="list"></div>
+                    <button class="btn-clear-day" onclick="clearDay('segunda')" aria-label="Limpar todas as rotas de segunda-feira">Limpar Segunda</button>
+                </section>
+
+                <!-- Terça -->
+                <section class="card terca" aria-labelledby="h-terca">
+                    <div class="card-header" id="h-terca">Terça <span class="badge-fleet" id="badge-terca">N: 0 | A: 0</span></div>
+                    <div class="dropzone" id="zone-terca" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'terca')" role="list"></div>
+                    <button class="btn-clear-day" onclick="clearDay('terca')" aria-label="Limpar todas as rotas de terça-feira">Limpar Terça</button>
+                </section>
+
+                <!-- Quarta -->
+                <section class="card quarta" aria-labelledby="h-quarta">
+                    <div class="card-header" id="h-quarta">Quarta <span class="badge-fleet" id="badge-quarta">N: 0 | A: 0</span></div>
+                    <div class="dropzone" id="zone-quarta" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'quarta')" role="list"></div>
+                    <button class="btn-clear-day" onclick="clearDay('quarta')" aria-label="Limpar todas as rotas de quarta-feira">Limpar Quarta</button>
+                </section>
+
+                <!-- Quinta -->
+                <section class="card quinta" aria-labelledby="h-quinta">
+                    <div class="card-header" id="h-quinta">Quinta <span class="badge-fleet" id="badge-quinta">N: 0 | A: 0</span></div>
+                    <div class="dropzone" id="zone-quinta" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'quinta')" role="list"></div>
+                    <button class="btn-clear-day" onclick="clearDay('quinta')" aria-label="Limpar todas as rotas de quinta-feira">Limpar Quinta</button>
+                </section>
+
+                <!-- Sexta -->
+                <section class="card sexta" aria-labelledby="h-sexta">
+                    <div class="card-header" id="h-sexta">Sexta <span class="badge-fleet" id="badge-sexta">N: 0 | A: 0</span></div>
+                    <div class="dropzone" id="zone-sexta" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'sexta')" role="list"></div>
+                    <button class="btn-clear-day" onclick="clearDay('sexta')" aria-label="Limpar todas as rotas de sexta-feira">Limpar Sexta</button>
+                </section>
+
+                <!-- Frequência -->
+                <section class="card freq-card" aria-labelledby="h-freq">
+                    <div class="card-header" id="h-freq" style="color: #0284c7;">
+                        Frequência <span class="badge-fleet" id="total-stores-count">0 Lojas</span>
+                    </div>
+                    <div id="zero-alert-box" class="zero-alert" role="alert">⚠️ Atenção: Lojas com frequência ZERO!</div>
+                    <table class="freq-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Loja</th>
+                                <th scope="col">Vezes</th>
+                            </tr>
+                        </thead>
+                        <tbody id="freq-table-body"></tbody>
+                    </table>
+                    <button class="btn-lock" id="btn-lock-scale" onclick="toggleLockScale()">🔒 Fechar / Travar Escala</button>
+                </section>
+
+                <!-- Rotas Padrão -->
+                <section class="sidebar-card master-routes" aria-labelledby="h-master">
+                    <div class="card-header" id="h-master" style="color: #1e40af;">
+                        Rotas Padrão
+                    </div>
+                    <div class="dropzone" id="zone-master" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="drop(event, 'master')" style="min-height: 300px;" role="list" aria-label="Lista de rotas modelo para duplicação"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer class="audit-panel" role="contentinfo">
+        <div class="audit-header">
+            <span>📋 Histórico de Alterações Operacionais</span>
+            <button onclick="clearLogs()" style="background: none; border: none; color: var(--danger); font-weight: bold; cursor: pointer; font-size: 0.75rem;">Limpar Histórico</button>
+        </div>
+        <div class="audit-log-list" id="audit-log-list" aria-live="polite">
+            <div class="audit-item"><span>Sistema inicializado.</span><span>Agora</span></div>
+        </div>
+    </footer>
+
+    <script>
+        // Configurações Iniciais
+        const STORAGE_KEY = 'nalin_log_dashboard_data';
+        let isScaleLocked = false;
+        let currentFilter = 'all';
+
+        const masterRotas = [
+            {type: 'n', title: 'ROTA001', desc: 'Loja 2 - Piabetá (07:30)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA002', desc: 'Loja 3 - Santa Cruz da Serra (07:30)', fleet: 'NALIN [N]' },
+            {type: 'a', title: 'ROTA003', desc: 'Loja 6 - Queimados (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'n', title: 'ROTA004', desc: 'Loja 10 + Loja 8 - Volta Redonda / Barra do Piraí (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA005', desc: 'Loja 11 + Loja 13 - Resende / Barra Mansa (07:00)', fleet: 'NALIN [N]' },
+            {type: 'a', title: 'ROTA006', desc: 'Loja 16 + Loja 15 - Vilar dos Teles / Miguel Couto (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'n', title: 'ROTA007', desc: 'Loja 17 + Loja 65 - Araruama / Bacaxá (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA008', desc: 'Loja 18 + Loja 63 - Maricá / Rio Bonito (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA009', desc: 'Loja 19 + Loja 64 - Macaé / Manilha (04:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA010', desc: 'Loja 20 - Angra dos Reis (07:00)', fleet: 'NALIN [N]' },
+            {type: 'a', title: 'ROTA011', desc: 'Loja 21 - Santa Cruz Rio (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA012', desc: 'Loja 22 - Itaguaí (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'n', title: 'ROTA013', desc: 'Loja 23 - Três Rios (07:00)', fleet: 'NALIN [N]' },
+            {type: 'a', title: 'ROTA014', desc: 'Loja 24 + Loja 31 - Rocha Miranda / Via Brasil (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA015', desc: 'Loja 25 + Loja 30 - Taquara / Freguesia (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA016', desc: 'Loja 26 + Loja 41 - São Cristóvão / Pavuna (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA017', desc: 'Loja 27 + Loja 7 - Mesquita / Nova Iguaçu (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA018', desc: 'Loja 29 + Loja 9 - Nilópolis / Comendador Soares (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'a', title: 'ROTA019', desc: 'Loja 12 + Loja 32 - São Gonçalo / Shopping SG (07:00)', fleet: 'AGREGADO [A]' },
+            {type: 'n', title: 'ROTA020', desc: 'Loja 71 + Loja 62 - Cachoeiras de Macacu / Guapimirim (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA021', desc: 'Loja 66 + Loja 70 - São Pedro da Aldeia / Iguaba (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA022', desc: 'Loja 67 - Itaboraí (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA023', desc: 'Loja 68 + Loja 4 - Rio das Ostras / Jardim Primavera (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA024', desc: 'Loja 69 - Cabo Frio (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA025', desc: 'Loja 73 + Loja 72 - Arraial do Cabo / Jardim Esperança (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA026', desc: 'Loja 74 + Loja 5 - Alcântara / Lote XV (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA027', desc: 'Loja 61 - Magé (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'ROTA028', desc: 'Loja 42 - Niterói (07:00)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'VOLTA001', desc: 'Loja 40 - Campo Grande (Retorno/Volta)', fleet: 'NALIN [N]' },
+            {type: 'n', title: 'VOLTA002', desc: 'Loja 61 - Magé (Retorno/Volta)', fleet: 'NALIN [N]' }
+        ];
+
+        const initialData = {
+            segunda: [
+                {...masterRotas[0]}, {...masterRotas[1]}, {...masterRotas[7]}, {...masterRotas[9]}, {...masterRotas[28]}, 
+                {...masterRotas[2]}, {...masterRotas[11]}
+            ],
+            terca: [
+                {...masterRotas[6]}, {...masterRotas[8], desc: masterRotas[8].desc + ' - Madrugada'}, {...masterRotas[29]}, {...masterRotas[21]},
+                {...masterRotas[10]}, {...masterRotas[13]}, {...masterRotas[14]}, {...masterRotas[16]}
+            ],
+            quarta: [
+                {...masterRotas[0], desc: masterRotas[0].desc + ' - 2º Toque'}, {...masterRotas[1], desc: masterRotas[1].desc + ' - 2º Toque'},
+                {...masterRotas[3]}, {...masterRotas[20]}, {...masterRotas[24]}, {...masterRotas[5]}
+            ],
+            quinta: [
+                {...masterRotas[4]}, {...masterRotas[12]}, {...masterRotas[19]}, {...masterRotas[22]}, {...masterRotas[23]},
+                {...masterRotas[2], desc: masterRotas[2].desc + ' - 2º Toque'}, {...masterRotas[15]}, {...masterRotas[17]}, {...masterRotas[18]}
+            ],
+            sexta: [
+                {...masterRotas[0], desc: masterRotas[0].desc + ' - 3º Toque'}, {...masterRotas[1], desc: masterRotas[1].desc + ' - 3º Toque'},
+                {...masterRotas[6], desc: masterRotas[6].desc + ' - 2º Toque'}, {...masterRotas[8], desc: masterRotas[8].desc + ' - 2º Toque'},
+                {...masterRotas[25]}, {...masterRotas[10], desc: masterRotas[10].desc + ' - 2º Toque'}, {...masterRotas[14], desc: masterRotas[14].desc + ' - 2º Toque'}
+            ],
+            backup: [{...masterRotas[27]}],
+            inventory: [],
+            master: masterRotas
+        };
+
+        let boardData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || initialData;
+
+        // Funções de Inicialização e Data
+        function init() {
+            const dateInput = document.getElementById('board-date');
+            const savedDate = localStorage.getItem('nalin_board_date');
+            const today = new Date().toISOString().split('T')[0];
+            
+            dateInput.value = savedDate || today;
+            dateInput.min = today; // Validação: impede datas passadas
+
+            isScaleLocked = localStorage.getItem('nalin_scale_locked') === 'true';
+            updateLockButton();
+            renderBoard();
+        }
+
+        function handleDateChange() {
+            const input = document.getElementById('board-date');
+            const today = new Date().toISOString().split('T')[0];
+            
+            if (input.value < today) {
+                alert("Atenção: Você selecionou uma data retroativa. Recomenda-se planejar apenas para datas atuais ou futuras.");
+            }
+            localStorage.setItem('nalin_board_date', input.value);
+            addLog(`Data de referência alterada para ${input.value}`);
+        }
+
+        // Funções de Renderização
+        function renderBoard() {
+            const zones = ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'backup', 'inventory', 'master'];
+            
+            zones.forEach(zoneId => {
+                const zoneEl = document.getElementById('zone-' + zoneId);
+                if (!zoneEl) return;
+                zoneEl.innerHTML = '';
+                
+                const items = boardData[zoneId] || [];
+                let countN = 0, countA = 0;
+
+                items.forEach((item, index) => {
+                    if (currentFilter !== 'all' && item.type !== currentFilter && zoneId !== 'master') return;
+                    
+                    if (item.type === 'n') countN++; else countA++;
+
+                    const el = document.createElement('div');
+                    el.className = `route-item ${item.type}`;
+                    el.draggable = !isScaleLocked;
+                    el.setAttribute('role', 'listitem');
+                    el.setAttribute('aria-grabbed', 'false');
+                    
+                    el.innerHTML = `
+                        <div class="route-title">
+                            <span>${item.title}</span>
+                            <span class="badge-fleet">${item.fleet}</span>
+                        </div>
+                        <div class="route-desc">${item.desc}</div>
+                    `;
+
+                    el.ondragstart = (e) => {
+                        e.dataTransfer.setData('text/plain', JSON.stringify({fromDay: zoneId, index}));
+                        el.classList.add('dragging');
+                        el.setAttribute('aria-grabbed', 'true');
+                    };
+                    el.ondragend = () => {
+                        el.classList.remove('dragging');
+                        el.setAttribute('aria-grabbed', 'false');
+                    };
+
+                    zoneEl.appendChild(el);
+                });
+
+                updateBadges(zoneId, countN, countA, items.length);
+            });
+
+            updateFrequency();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(boardData));
+        }
+
+        function updateBadges(zoneId, n, a, total) {
+            const badge = document.getElementById('badge-' + zoneId);
+            const count = document.getElementById('count-' + zoneId);
+            if (badge) badge.innerText = `N: ${n} | A: ${a}`;
+            if (count) count.innerText = total;
+        }
+
+        function updateFrequency() {
+            const storeCounts = {};
+            // Extrair números de lojas da descrição (ex: "Loja 2", "Loja 10 + Loja 8")
+            const days = ['segunda', 'terca', 'quarta', 'quinta', 'sexta'];
+            
+            // Inicializar todas as lojas conhecidas com 0
+            masterRotas.forEach(r => {
+                let matches = r.desc.match(/Loja\s+(\d+)/gi);
+                if (matches) matches.forEach(m => storeCounts[m.match(/\d+/)[0]] = 0);
+            });
+
+            days.forEach(day => {
+                boardData[day].forEach(item => {
+                    let matches = item.desc.match(/Loja\s+(\d+)/gi);
+                    if (matches) {
+                        matches.forEach(m => {
+                            let num = m.match(/\d+/)[0];
+                            storeCounts[num] = (storeCounts[num] || 0) + 1;
+                        });
+                    }
+                });
+            });
+
+            const tbody = document.getElementById('freq-table-body');
+            tbody.innerHTML = '';
+            let hasZero = false;
+            const sortedKeys = Object.keys(storeCounts).sort((a,b) => a-b);
+            
+            sortedKeys.forEach(store => {
+                const val = storeCounts[store];
+                if (val === 0) hasZero = true;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td>Loja ${store}</td><td style="${val === 0 ? 'color:var(--danger);font-weight:bold' : ''}">${val}x</td>`;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('total-stores-count').innerText = `${sortedKeys.length} Lojas`;
+            document.getElementById('zero-alert-box').style.display = hasZero ? 'block' : 'none';
+        }
+
+        // Drag and Drop
+        function allowDrop(e) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+        function removeDropStyle(e) { e.currentTarget.classList.remove('drag-over'); }
+        
+        function drop(e, targetZone) {
+            if (isScaleLocked) return;
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            
+            const raw = e.dataTransfer.getData('text/plain');
+            if (!raw) return;
+            const data = JSON.parse(raw);
+            
+            if (data.fromDay === 'master') {
+                const clone = JSON.parse(JSON.stringify(boardData.master[data.index]));
+                boardData[targetZone].push(clone);
+                addLog(`Rota ${clone.title} adicionada a ${targetZone}`);
+            } else {
+                if (data.fromDay === targetZone) return;
+                const [item] = boardData[data.fromDay].splice(data.index, 1);
+                boardData[targetZone].push(item);
+                addLog(`Rota ${item.title} movida de ${data.fromDay} para ${targetZone}`);
+            }
+            renderBoard();
+        }
+
+        // Ações
+        function setFilter(type, btn) {
+            currentFilter = type;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderBoard();
+        }
+
+        function clearDay(day) {
+            if (isScaleLocked) return;
+            if (confirm(`Limpar todas as rotas de ${day}?`)) {
+                boardData[day] = [];
+                addLog(`Dia ${day} foi limpo.`);
+                renderBoard();
+            }
+        }
+
+        function toggleLockScale() {
+            isScaleLocked = !isScaleLocked;
+            localStorage.setItem('nalin_scale_locked', isScaleLocked);
+            updateLockButton();
+            renderBoard();
+            addLog(isScaleLocked ? "Escala travada para edições." : "Escala liberada para edições.");
+        }
+
+        function updateLockButton() {
+            const btn = document.getElementById('btn-lock-scale');
+            btn.innerHTML = isScaleLocked ? '🔓 Liberar Edição' : '🔒 Fechar / Travar Escala';
+            btn.className = isScaleLocked ? 'btn-lock locked' : 'btn-lock';
+        }
+
+        function resetDefault() {
+            if (isScaleLocked) return alert("A escala está travada!");
+            if (confirm("Restaurar para a escala padrão? Isso apagará as mudanças atuais.")) {
+                boardData = JSON.parse(JSON.stringify(initialData));
+                addLog("Dashboard restaurado ao padrão.");
+                renderBoard();
+            }
+        }
+
+        function addLog(msg) {
+            const list = document.getElementById('audit-log-list');
+            const item = document.createElement('div');
+            item.className = 'audit-item';
+            const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            item.innerHTML = `<span>${msg}</span><span>${time}</span>`;
+            list.prepend(item);
+        }
+
+        function clearLogs() {
+            document.getElementById('audit-log-list').innerHTML = '';
+            addLog("Histórico limpo.");
+        }
+
+        function exportToExcel() {
+            const wb = XLSX.utils.book_new();
+            const days = ['segunda', 'terca', 'quarta', 'quinta', 'sexta'];
+            const data = [];
+            const dateRef = document.getElementById('board-date').value;
+
+            days.forEach(day => {
+                boardData[day].forEach(item => {
+                    data.push({
+                        "Referência": dateRef,
+                        "Dia": day.charAt(0).toUpperCase() + day.slice(1),
+                        "Rota": item.title,
+                        "Frota": item.fleet,
+                        "Descrição": item.desc
+                    });
+                });
+            });
+
+            if (data.length === 0) return alert("Nada para exportar!");
+            
+            const ws = XLSX.utils.json_to_sheet(data);
+            XLSX.utils.book_append_sheet(wb, ws, "Escala");
+            XLSX.writeFile(wb, `Escala_NalinLog_${dateRef}.xlsx`);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
